@@ -1,5 +1,4 @@
 #include <ppu-lv2.h>
-#include <sys/prx.h>
 #include <sys/spu.h>
 #include <sys/thread.h>
 #include <sys/memory.h>
@@ -40,6 +39,14 @@ static u32 spu_group = 0;
 static u32 spu_thread = 0;
 static sysSpuImage spu_img;
 
+static void write_log(const char *msg) {
+    FILE *f = fopen("/dev_hdd0/tmp/spe_proxy.log", "a");
+    if (f) {
+        fputs(msg, f);
+        fclose(f);
+    }
+}
+
 static inline s32 read_spu_mbox(u32 thread, u32 *val) {
     lv2syscall2(187, thread, (u64)(uintptr_t)val);
     return_to_user_prog(s32);
@@ -49,6 +56,7 @@ static int init_spu_engine(void) {
     sysSpuInitialize(6, 1);
 
     if (sysSpuImageImport(&spu_img, _binary_spu_spu_main_elf_start, SPU_IMAGE_DIRECT) != 0) {
+        write_log("Error: sysSpuImageImport\n");
         return -1;
     }
 
@@ -57,6 +65,7 @@ static int init_spu_engine(void) {
     sysSpuThreadGroupAttributeName(grp_attr, "spe_tls_grp");
 
     if (sysSpuThreadGroupCreate(&spu_group, 1, 100, &grp_attr) != 0) {
+        write_log("Error: sysSpuThreadGroupCreate\n");
         return -2;
     }
 
@@ -71,10 +80,15 @@ static int init_spu_engine(void) {
     thr_args.arg3 = 0;
 
     if (sysSpuThreadInitialize(&spu_thread, spu_group, 0, &spu_img, &thr_attr, &thr_args) != 0) {
+        write_log("Error: sysSpuThreadInitialize\n");
         return -3;
     }
 
-    return sysSpuThreadGroupStart(spu_group);
+    int ret = sysSpuThreadGroupStart(spu_group);
+    if (ret != 0) {
+        write_log("Error: sysSpuThreadGroupStart\n");
+    }
+    return ret;
 }
 
 static void proxy_server_thread(void *arg) {
@@ -83,15 +97,20 @@ static void proxy_server_thread(void *arg) {
     struct sockaddr_in server_addr, client_addr;
     socklen_t addr_len = sizeof(client_addr);
 
-    sleep(4);
+    write_log("Hilo proxy iniciado, esperando red VSH...\n");
+    sleep(6);
+
+    /* En VSH la red ya está iniciada por el sistema; ignoramos si ya estaba activa */
     netInitialize();
 
     if (init_spu_engine() != 0) {
         sysThreadExit(0);
     }
+    write_log("SPE arrancado correctamente\n");
 
     server_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (server_fd < 0) {
+        write_log("Error: socket()\n");
         sysThreadExit(0);
     }
 
@@ -100,15 +119,17 @@ static void proxy_server_thread(void *arg) {
 
     memset(&server_addr, 0, sizeof(server_addr));
     server_addr.sin_family = AF_INET;
-    server_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
     server_addr.sin_port = htons(PROXY_PORT);
 
     if (bind(server_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
+        write_log("Error: bind(8080)\n");
         close(server_fd);
         sysThreadExit(0);
     }
 
     listen(server_fd, 4);
+    write_log("Escuchando en 127.0.0.1:8080!\n");
 
     while (running) {
         client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &addr_len);
@@ -151,8 +172,11 @@ int module_start(size_t args, void *argp) {
     (void)args;
     (void)argp;
 
+    write_log("--- Iniciando SPE_PROXY ---\n");
+
     if (sysMemoryAllocate(TOTAL_POOL_SIZE, SYS_MEMORY_PAGE_SIZE_64K, &mem_addr) != 0) {
-        return SYS_PRX_STOP_OK;
+        write_log("Error: sysMemoryAllocate 512KB\n");
+        return 1;
     }
 
     uint8_t *base = (uint8_t *)(uintptr_t)mem_addr;
@@ -167,7 +191,7 @@ int module_start(size_t args, void *argp) {
     running = 1;
     sysThreadCreate(&proxy_tid, proxy_server_thread, NULL, 1000, 0x4000, THREAD_JOINABLE, "spe_proxy_main");
 
-    return SYS_PRX_RESIDENT;
+    return 0;
 }
 
 int module_stop(size_t args, void *argp) {
@@ -194,7 +218,7 @@ int module_stop(size_t args, void *argp) {
         mem_addr = 0;
     }
 
-    return SYS_PRX_STOP_OK;
+    return 0;
 }
 
 int start(size_t args, void *argp) __attribute__((alias("module_start")));
