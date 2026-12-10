@@ -11,6 +11,36 @@
 #include <stdio.h>
 #include <unistd.h>
 
+/* Metadatos PRX requeridos por sprxlinker y el kernel LV2 de PS3 */
+int module_start(size_t args, void *argp);
+int module_stop(size_t args, void *argp);
+
+typedef struct {
+    uint16_t attributes;
+    uint8_t  version[2];
+    char     name[27];
+    uint8_t  terminal;
+    void    *gp_value;
+    void    *ent_top;
+    void    *ent_end;
+    void    *stub_top;
+    void    *stub_end;
+} __attribute__((packed)) scemoduleinfo_t;
+
+extern char __start__Ztext[];
+extern char __stop__Ztext[];
+
+__attribute__((section(".rodata.sceModuleInfo"), used))
+const scemoduleinfo_t module_info = {
+    0x0000,
+    { 1, 0 },
+    "SPE_PROXY",
+    0,
+    0,
+    0, 0,
+    0, 0
+};
+
 #define PROXY_PORT 8080
 #define TOTAL_POOL_SIZE (512 * 1024)
 
