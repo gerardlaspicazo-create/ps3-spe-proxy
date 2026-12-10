@@ -1,4 +1,5 @@
 #include <ppu-lv2.h>
+#include <sys/file.h>
 #include <sys/spu.h>
 #include <sys/thread.h>
 #include <sys/memory.h>
@@ -40,10 +41,11 @@ static u32 spu_thread = 0;
 static sysSpuImage spu_img;
 
 static void write_log(const char *msg) {
-    FILE *f = fopen("/dev_hdd0/tmp/spe_proxy.log", "a");
-    if (f) {
-        fputs(msg, f);
-        fclose(f);
+    s32 fd;
+    u64 written;
+    if (sysLv2FsOpen("/dev_hdd0/tmp/spe_proxy.log", SYS_O_WRONLY | SYS_O_CREAT | SYS_O_APPEND, &fd, 0666, NULL, 0) == 0) {
+        sysLv2FsWrite(fd, msg, strlen(msg), &written);
+        sysLv2FsClose(fd);
     }
 }
 
@@ -100,7 +102,6 @@ static void proxy_server_thread(void *arg) {
     write_log("Hilo proxy iniciado, esperando red VSH...\n");
     sleep(6);
 
-    /* En VSH la red ya está iniciada por el sistema; ignoramos si ya estaba activa */
     netInitialize();
 
     if (init_spu_engine() != 0) {
@@ -223,4 +224,3 @@ int module_stop(size_t args, void *argp) {
 
 int start(size_t args, void *argp) __attribute__((alias("module_start")));
 int stop(size_t args, void *argp) __attribute__((alias("module_stop")));
-
