@@ -30,3 +30,4 @@ spe_proxy.sprx: spe_proxy.elf
 
 clean:
 	rm -f spu/spu_main.elf spu_embedded.o spe_proxy.elf spe_proxy.sprx
+
