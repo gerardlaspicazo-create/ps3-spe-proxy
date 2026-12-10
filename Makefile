@@ -8,15 +8,11 @@ SPU_CC      = spu-gcc
 FSELF       = fself.py
 SPRX        = sprx.py
 
-2. PPU_CFLAGS  = -O2 -Wall -mcpu=cell -ffunction-sections -fdata-sections -I$(PSL1GHT)/ppu/include -I$(PS3DEV)/ppu/include
+PPU_CFLAGS  = -O2 -Wall -mcpu=cell -ffunction-sections -fdata-sections -I$(PSL1GHT)/ppu/include -I$(PS3DEV)/ppu/include
 PPU_LDFLAGS = -B$(PSL1GHT)/ppu/lib -Wl,--gc-sections -L$(PSL1GHT)/ppu/lib -L$(PS3DEV)/ppu/lib -lnet -lsysutil -lsysmodule -lrt -llv2
 SPU_CFLAGS  = -Os -Wall -std=c99 -I$(PSL1GHT)/spu/include -I$(PS3DEV)/spu/include
 
-all: info spe_proxy.sprx
-
-info:
-	@echo "PS3DEV=$(PS3DEV) PSL1GHT=$(PSL1GHT)"
-	@ls -la $(PSL1GHT)/ppu/lib/prx* $(PS3DEV)/ppu/lib/prx* 2>/dev/null || true
+all: spe_proxy.sprx
 
 spu/spu_main.elf: spu/spu_main.c
 	$(SPU_CC) $(SPU_CFLAGS) $< -o $@
