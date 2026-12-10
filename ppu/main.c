@@ -223,3 +223,4 @@ int module_stop(size_t args, void *argp) {
 
 int start(size_t args, void *argp) __attribute__((alias("module_start")));
 int stop(size_t args, void *argp) __attribute__((alias("module_stop")));
+
