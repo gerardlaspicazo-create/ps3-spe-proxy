@@ -1,27 +1,20 @@
-#include <sdk_version.h>
-#include <cellstatus.h>
-#include <cell/cell_fs.h>
-#include <sys/prx.h>
-#include <sys/ppu_thread.h>
-#include <sys/spu_initialize.h>
-#include <sys/spu_thread.h>
-#include <sys/spu_image.h>
+#include <ppu-lv2.h>
+#include <sys/spu.h>
+#include <sys/thread.h>
 #include <sys/memory.h>
-#include <sys/timer.h>
-#include <sys/socket.h>
+#include <sys/systime.h>
+#include <net/net.h>
+#include <net/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
 #include <stdio.h>
-
-SYS_MODULE_INFO(SPE_PROXY, 0, 1, 0);
-SYS_MODULE_START(spe_proxy_start);
-SYS_MODULE_STOP(spe_proxy_stop);
+#include <unistd.h>
 
 #define PROXY_PORT 8080
 #define TOTAL_POOL_SIZE (512 * 1024)
 
-extern char _binary_spu_spu_main_elf_start[];
+extern u8 _binary_spu_spu_main_elf_start[];
 
 typedef struct {
     uint64_t ea_in;
@@ -33,8 +26,8 @@ typedef struct {
     uint8_t  pad[96];
 } __attribute__((aligned(128))) spu_control_block_t;
 
-static sys_ppu_thread_t proxy_tid = SYS_PPU_THREAD_ID_INVALID;
-static sys_memory_container_t mem_addr = 0;
+static sys_ppu_thread_t proxy_tid = 0;
+static sys_mem_addr_t mem_addr = 0;
 static volatile int running = 0;
 
 static spu_control_block_t *spu_ctrl = NULL;
@@ -42,57 +35,58 @@ static uint8_t *buf_in  = NULL;
 static uint8_t *buf_out = NULL;
 static uint8_t *http_scratch = NULL;
 
-static sys_spu_thread_group_t spu_group;
-static sys_spu_thread_t spu_thread;
-static sys_spu_image_t spu_img;
+static u32 spu_group = 0;
+static u32 spu_thread = 0;
+static sysSpuImage spu_img;
 
 static int init_spu_engine(void) {
-    sys_spu_initialize(6, 1);
+    sysSpuInitialize(6, 1);
 
-    if (sys_spu_image_import(&spu_img, _binary_spu_spu_main_elf_start, SYS_SPU_IMAGE_DIRECT) != CELL_OK) {
+    if (sysSpuImageImport(&spu_img, _binary_spu_spu_main_elf_start, SYS_SPU_IMAGE_DIRECT) != 0) {
         return -1;
     }
 
-    sys_spu_thread_group_attribute_t grp_attr;
-    sys_spu_thread_group_attribute_initialize(grp_attr);
-    sys_spu_thread_group_attribute_name(grp_attr, "spe_tls_grp");
+    sysSpuThreadGroupAttribute grp_attr;
+    sysSpuThreadGroupAttributeInitialize(grp_attr);
+    sysSpuThreadGroupAttributeName(grp_attr, "spe_tls_grp");
 
-    if (sys_spu_thread_group_create(&spu_group, 1, 100, &grp_attr) != CELL_OK) {
+    if (sysSpuThreadGroupCreate(&spu_group, 1, 100, &grp_attr) != 0) {
         return -2;
     }
 
-    sys_spu_thread_attribute_t thr_attr;
-    sys_spu_thread_attribute_initialize(thr_attr);
-    sys_spu_thread_attribute_name(thr_attr, "spe_tls_thr");
+    sysSpuThreadAttribute thr_attr;
+    sysSpuThreadAttributeInitialize(thr_attr);
+    sysSpuThreadAttributeName(thr_attr, "spe_tls_thr");
 
-    sys_spu_thread_argument_t thr_args;
-    thr_args.arg1 = (uint64_t)(uintptr_t)spu_ctrl;
+    sysSpuThreadArgument thr_args;
+    thr_args.arg0 = (u64)(uintptr_t)spu_ctrl;
+    thr_args.arg1 = 0;
     thr_args.arg2 = 0;
     thr_args.arg3 = 0;
-    thr_args.arg4 = 0;
 
-    if (sys_spu_thread_initialize(&spu_thread, spu_group, 0, &spu_img, &thr_attr, &thr_args) != CELL_OK) {
+    if (sysSpuThreadInitialize(&spu_thread, spu_group, 0, &spu_img, &thr_attr, &thr_args) != 0) {
         return -3;
     }
 
-    return sys_spu_thread_group_start(spu_group);
+    return sysSpuThreadGroupStart(spu_group);
 }
 
-static void proxy_server_thread(uint64_t arg) {
+static void proxy_server_thread(void *arg) {
     (void)arg;
     int server_fd, client_fd;
     struct sockaddr_in server_addr, client_addr;
     socklen_t addr_len = sizeof(client_addr);
 
-    sys_timer_sleep(4);
+    sleep(4);
+    netInitialize();
 
-    if (init_spu_engine() != CELL_OK) {
-        sys_ppu_thread_exit(0);
+    if (init_spu_engine() != 0) {
+        sysThreadExit(0);
     }
 
     server_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (server_fd < 0) {
-        sys_ppu_thread_exit(0);
+        sysThreadExit(0);
     }
 
     int opt = 1;
@@ -104,8 +98,8 @@ static void proxy_server_thread(uint64_t arg) {
     server_addr.sin_port = htons(PROXY_PORT);
 
     if (bind(server_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
-        socketclose(server_fd);
-        sys_ppu_thread_exit(0);
+        close(server_fd);
+        sysThreadExit(0);
     }
 
     listen(server_fd, 4);
@@ -113,7 +107,7 @@ static void proxy_server_thread(uint64_t arg) {
     while (running) {
         client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &addr_len);
         if (client_fd < 0) {
-            sys_timer_usleep(10000);
+            usleep(10000);
             continue;
         }
 
@@ -127,10 +121,10 @@ static void proxy_server_thread(uint64_t arg) {
             spu_ctrl->command = 1;
             spu_ctrl->status  = 1;
 
-            sys_spu_thread_write_spu_mb(spu_thread, 1);
+            sysSpuThreadWriteMb(spu_thread, 1);
 
-            uint32_t mbox_out = 0;
-            sys_spu_thread_read_spu_mb(spu_thread, &mbox_out);
+            u32 mbox_out = 0;
+            sysSpuThreadReadMb(spu_thread, &mbox_out);
 
             const char *resp =
                 "HTTP/1.1 200 OK\r\n"
@@ -140,19 +134,19 @@ static void proxy_server_thread(uint64_t arg) {
                 "<p>Peticion procesada por el SPE del Cell.</p></body></html>";
             send(client_fd, resp, strlen(resp), 0);
         }
-        socketclose(client_fd);
+        close(client_fd);
     }
 
-    socketclose(server_fd);
-    sys_ppu_thread_exit(0);
+    close(server_fd);
+    sysThreadExit(0);
 }
 
-int spe_proxy_start(size_t args, void *argp) {
+int module_start(size_t args, void *argp) {
     (void)args;
     (void)argp;
 
-    if (sys_memory_allocate(TOTAL_POOL_SIZE, SYS_MEMORY_PAGE_SIZE_64K, &mem_addr) != CELL_OK) {
-        return SYS_PRX_STOP_OK;
+    if (sysMemoryAllocate(TOTAL_POOL_SIZE, SYS_MEMORY_PAGE_SIZE_64K, &mem_addr) != 0) {
+        return 1;
     }
 
     uint8_t *base = (uint8_t *)(uintptr_t)mem_addr;
@@ -165,34 +159,34 @@ int spe_proxy_start(size_t args, void *argp) {
     (void)http_scratch;
 
     running = 1;
-    sys_ppu_thread_create(&proxy_tid, proxy_server_thread, 0, 1000, 0x4000, SYS_PPU_THREAD_CREATE_JOINABLE, "spe_proxy_main");
+    sysThreadCreate(&proxy_tid, proxy_server_thread, NULL, 1000, 0x4000, THREAD_JOINABLE, "spe_proxy_main");
 
-    return SYS_PRX_RESIDENT;
+    return 0;
 }
 
-int spe_proxy_stop(size_t args, void *argp) {
+int module_stop(size_t args, void *argp) {
     (void)args;
     (void)argp;
     running = 0;
 
     if (spu_thread) {
-        sys_spu_thread_write_spu_mb(spu_thread, 0xFFFFFFFF);
+        sysSpuThreadWriteMb(spu_thread, 0xFFFFFFFF);
         int status;
-        sys_spu_thread_group_terminate(spu_group, 0);
-        sys_spu_thread_group_join(spu_group, &status, &status);
-        sys_spu_thread_group_destroy(spu_group);
-        sys_spu_image_close(&spu_img);
+        sysSpuThreadGroupTerminate(spu_group, 0);
+        sysSpuThreadGroupJoin(spu_group, &status, &status);
+        sysSpuThreadGroupDestroy(spu_group);
+        sysSpuImageClose(&spu_img);
     }
 
-    if (proxy_tid != SYS_PPU_THREAD_ID_INVALID) {
-        uint64_t exit_code;
-        sys_ppu_thread_join(proxy_tid, &exit_code);
+    if (proxy_tid != 0) {
+        u64 exit_code;
+        sysThreadJoin(proxy_tid, &exit_code);
     }
 
     if (mem_addr != 0) {
-        sys_memory_free(mem_addr);
+        sysMemoryFree(mem_addr);
         mem_addr = 0;
     }
 
-    return SYS_PRX_STOP_OK;
+    return 0;
 }
