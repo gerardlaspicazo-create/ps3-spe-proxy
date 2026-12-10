@@ -9,7 +9,7 @@ SPRXLINKER  = sprxlinker
 MAKE_SELF   = make_self
 
 PPU_CFLAGS  = -O2 -Wall -mcpu=cell -ffunction-sections -fdata-sections -I$(PSL1GHT)/ppu/include -I$(PS3DEV)/ppu/include
-PPU_LDFLAGS = -nostartfiles -Wl,-e,module_start,-q,--gc-sections -B$(PSL1GHT)/ppu/lib -L$(PSL1GHT)/ppu/lib -L$(PS3DEV)/ppu/lib -lnet -lsysutil -lsysmodule -lrt -llv2
+PPU_LDFLAGS = -nostartfiles -Wl,-e,module_start,-q,--gc-sections -B$(PSL1GHT)/ppu/lib -L$(PSL1GHT)/ppu/lib -L$(PS3DEV)/ppu/lib -lprx -lnet -lsysutil -lsysmodule -lrt -llv2
 SPU_CFLAGS  = -Os -Wall -std=c99 -I$(PSL1GHT)/spu/include -I$(PS3DEV)/spu/include
 
 all: spe_proxy.sprx
