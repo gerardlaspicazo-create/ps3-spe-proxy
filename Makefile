@@ -1,11 +1,15 @@
-PPU_CC      = ppu-lv2-gcc
-PPU_OBJCOPY = ppu-lv2-objcopy
-SPU_CC      = spu-lv2-gcc
-MAKE_FSELF  = make_fself
+export PS3DEV   = /usr/local/ps3dev
+export PSL1GHT  = $(PS3DEV)
+export PATH    := $(PATH):$(PS3DEV)/bin:$(PS3DEV)/ppu/bin:$(PS3DEV)/spu/bin
 
-PPU_CFLAGS  = -Os -Wall -mcpu=cell -ffunction-sections -fdata-sections -Ivsh/include
-PPU_LDFLAGS = -mprx -Wl,--gc-sections -Lvsh/lib -lnet_stub -lsysutil_stub -lsysmodule_stub
-SPU_CFLAGS  = -Os -Wall -std=c99
+PPU_CC      = ppu-gcc
+PPU_OBJCOPY = ppu-objcopy
+SPU_CC      = spu-gcc
+FSELF       = fself.py
+
+PPU_CFLAGS  = -Os -Wall -mcpu=cell -ffunction-sections -fdata-sections -Ivsh/include -I$(PSL1GHT)/ppu/include
+PPU_LDFLAGS = -Wl,--gc-sections -L$(PSL1GHT)/ppu/lib -lnet -lsysutil -lsysmodule -lrt -llv2
+SPU_CFLAGS  = -Os -Wall -std=c99 -I$(PSL1GHT)/spu/include
 
 all: spe_proxy.sprx
 
@@ -15,11 +19,11 @@ spu/spu_main.elf: spu/spu_main.c
 spu_embedded.o: spu/spu_main.elf
 	$(PPU_OBJCOPY) -I binary -O elf64-powerpc-cell -B powerpc:common64 $< $@
 
-spe_proxy.prx: ppu/main.c spu_embedded.o
+spe_proxy.elf: ppu/main.c spu_embedded.o
 	$(PPU_CC) $(PPU_CFLAGS) $^ $(PPU_LDFLAGS) -o $@
 
-spe_proxy.sprx: spe_proxy.prx
-	$(MAKE_FSELF) $< $@
+spe_proxy.sprx: spe_proxy.elf
+	$(FSELF) -n $< $@
 
 clean:
-	rm -f spu/spu_main.elf spu_embedded.o spe_proxy.prx spe_proxy.sprx
+	rm -f spu/spu_main.elf spu_embedded.o spe_proxy.elf spe_proxy.sprx
