@@ -1,0 +1,30 @@
+name: Build PS3 SPE Proxy SPRX
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ps3dev/ps3dev:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download BearSSL & VSH headers
+        run: |
+          git clone --depth 1 https://bearssl.org/git/BearSSL bearssl
+          git clone --depth 1 https://github.com/aldostools/webMAN-MOD.git /tmp/webman
+          cp -r /tmp/webman/vsh ./vsh
+      - name: Compile SPU & PPU SPRX
+        run: make
+
+      - name: Upload compiled SPRX
+        uses: actions/upload-artifact@v4
+        with:
+          name: spe_proxy_sprx
+          path: spe_proxy.sprx
