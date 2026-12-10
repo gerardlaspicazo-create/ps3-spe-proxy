@@ -8,7 +8,7 @@ SPU_CC      = spu-gcc
 FSELF       = fself.py
 SPRX        = sprx.py
 
-PPU_CFLAGS  = -Os -Wall -mcpu=cell -ffunction-sections -fdata-sections -I$(PSL1GHT)/ppu/include -I$(PS3DEV)/ppu/include
+2. PPU_CFLAGS  = -O2 -Wall -mcpu=cell -ffunction-sections -fdata-sections -I$(PSL1GHT)/ppu/include -I$(PS3DEV)/ppu/include
 PPU_LDFLAGS = -B$(PSL1GHT)/ppu/lib -Wl,--gc-sections -L$(PSL1GHT)/ppu/lib -L$(PS3DEV)/ppu/lib -lnet -lsysutil -lsysmodule -lrt -llv2
 SPU_CFLAGS  = -Os -Wall -std=c99 -I$(PSL1GHT)/spu/include -I$(PS3DEV)/spu/include
 
