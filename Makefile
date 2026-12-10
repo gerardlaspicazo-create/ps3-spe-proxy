@@ -17,7 +17,7 @@ spu/spu_main.elf: spu/spu_main.c
 	$(SPU_CC) $(SPU_CFLAGS) $< -o $@
 
 spu_embedded.o: spu/spu_main.elf
-	$(PPU_OBJCOPY) -I binary -O elf64-powerpc-cell -B powerpc:common64 $< $@
+$(PPU_OBJCOPY) -I binary -O elf64-powerpc -B powerpc:common64 $< $@
 
 spe_proxy.elf: ppu/main.c spu_embedded.o
 	$(PPU_CC) $(PPU_CFLAGS) $^ $(PPU_LDFLAGS) -o $@
