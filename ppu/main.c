@@ -12,10 +12,6 @@
 #include <stdio.h>
 #include <unistd.h>
 
-SYS_MODULE_INFO(SPE_PROXY, 0, 1, 0);
-SYS_MODULE_START(module_start);
-SYS_MODULE_STOP(module_stop);
-
 #define PROXY_PORT 8080
 #define TOTAL_POOL_SIZE (512 * 1024)
 
@@ -200,3 +196,6 @@ int module_stop(size_t args, void *argp) {
 
     return SYS_PRX_STOP_OK;
 }
+
+int start(size_t args, void *argp) __attribute__((alias("module_start")));
+int stop(size_t args, void *argp) __attribute__((alias("module_stop")));
