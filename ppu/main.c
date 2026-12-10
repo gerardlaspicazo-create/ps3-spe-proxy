@@ -39,10 +39,16 @@ static u32 spu_group = 0;
 static u32 spu_thread = 0;
 static sysSpuImage spu_img;
 
+/* Syscall nativa LV2 187: sys_spu_thread_read_spu_mb */
+static inline s32 read_spu_mbox(u32 thread, u32 *val) {
+    lv2syscall2(187, thread, (u64)(uintptr_t)val);
+    return_to_user_prog(s32);
+}
+
 static int init_spu_engine(void) {
     sysSpuInitialize(6, 1);
 
-    if (sysSpuImageImport(&spu_img, _binary_spu_spu_main_elf_start, SYS_SPU_IMAGE_DIRECT) != 0) {
+    if (sysSpuImageImport(&spu_img, _binary_spu_spu_main_elf_start, SPU_IMAGE_DIRECT) != 0) {
         return -1;
     }
 
@@ -124,7 +130,7 @@ static void proxy_server_thread(void *arg) {
             sysSpuThreadWriteMb(spu_thread, 1);
 
             u32 mbox_out = 0;
-            sysSpuThreadReadMb(spu_thread, &mbox_out);
+            read_spu_mbox(spu_thread, &mbox_out);
 
             const char *resp =
                 "HTTP/1.1 200 OK\r\n"
@@ -171,9 +177,9 @@ int module_stop(size_t args, void *argp) {
 
     if (spu_thread) {
         sysSpuThreadWriteMb(spu_thread, 0xFFFFFFFF);
-        int status;
+        u32 cause = 0, status = 0;
         sysSpuThreadGroupTerminate(spu_group, 0);
-        sysSpuThreadGroupJoin(spu_group, &status, &status);
+        sysSpuThreadGroupJoin(spu_group, &cause, &status);
         sysSpuThreadGroupDestroy(spu_group);
         sysSpuImageClose(&spu_img);
     }
