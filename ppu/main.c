@@ -1,4 +1,5 @@
 #include <ppu-lv2.h>
+#include <sys/prx.h>
 #include <sys/spu.h>
 #include <sys/thread.h>
 #include <sys/memory.h>
@@ -11,35 +12,9 @@
 #include <stdio.h>
 #include <unistd.h>
 
-/* Metadatos PRX requeridos por sprxlinker y el kernel LV2 de PS3 */
-int module_start(size_t args, void *argp);
-int module_stop(size_t args, void *argp);
-
-typedef struct {
-    uint16_t attributes;
-    uint8_t  version[2];
-    char     name[27];
-    uint8_t  terminal;
-    void    *gp_value;
-    void    *ent_top;
-    void    *ent_end;
-    void    *stub_top;
-    void    *stub_end;
-} __attribute__((packed)) scemoduleinfo_t;
-
-extern char __start__Ztext[];
-extern char __stop__Ztext[];
-
-__attribute__((section(".rodata.sceModuleInfo"), used))
-const scemoduleinfo_t module_info = {
-    0x0000,
-    { 1, 0 },
-    "SPE_PROXY",
-    0,
-    0,
-    0, 0,
-    0, 0
-};
+SYS_MODULE_INFO(SPE_PROXY, 0, 1, 0);
+SYS_MODULE_START(module_start);
+SYS_MODULE_STOP(module_stop);
 
 #define PROXY_PORT 8080
 #define TOTAL_POOL_SIZE (512 * 1024)
@@ -69,7 +44,6 @@ static u32 spu_group = 0;
 static u32 spu_thread = 0;
 static sysSpuImage spu_img;
 
-/* Syscall nativa LV2 187: sys_spu_thread_read_spu_mb */
 static inline s32 read_spu_mbox(u32 thread, u32 *val) {
     lv2syscall2(187, thread, (u64)(uintptr_t)val);
     return_to_user_prog(s32);
@@ -182,7 +156,7 @@ int module_start(size_t args, void *argp) {
     (void)argp;
 
     if (sysMemoryAllocate(TOTAL_POOL_SIZE, SYS_MEMORY_PAGE_SIZE_64K, &mem_addr) != 0) {
-        return 1;
+        return SYS_PRX_STOP_OK;
     }
 
     uint8_t *base = (uint8_t *)(uintptr_t)mem_addr;
@@ -197,7 +171,7 @@ int module_start(size_t args, void *argp) {
     running = 1;
     sysThreadCreate(&proxy_tid, proxy_server_thread, NULL, 1000, 0x4000, THREAD_JOINABLE, "spe_proxy_main");
 
-    return 0;
+    return SYS_PRX_RESIDENT;
 }
 
 int module_stop(size_t args, void *argp) {
@@ -224,5 +198,5 @@ int module_stop(size_t args, void *argp) {
         mem_addr = 0;
     }
 
-    return 0;
+    return SYS_PRX_STOP_OK;
 }
