@@ -5,7 +5,8 @@ export PATH := $(PATH):$(PS3DEV)/bin:$(PS3DEV)/ppu/bin:$(PS3DEV)/spu/bin:$(PSL1G
 PPU_CC      = ppu-gcc
 PPU_OBJCOPY = ppu-objcopy
 SPU_CC      = spu-gcc
-FSELF       = fself.py
+SPRXLINKER  = sprxlinker
+MAKE_SELF   = make_self
 
 PPU_CFLAGS  = -O2 -Wall -mcpu=cell -ffunction-sections -fdata-sections -I$(PSL1GHT)/ppu/include -I$(PS3DEV)/ppu/include
 PPU_LDFLAGS = -nostartfiles -Wl,-e,module_start,-q,--gc-sections -B$(PSL1GHT)/ppu/lib -L$(PSL1GHT)/ppu/lib -L$(PS3DEV)/ppu/lib -lnet -lsysutil -lsysmodule -lrt -llv2
@@ -23,8 +24,9 @@ spe_proxy.elf: ppu/main.c spu_embedded.o
 	$(PPU_CC) $(PPU_CFLAGS) $^ $(PPU_LDFLAGS) -o $@
 
 spe_proxy.sprx: spe_proxy.elf
-	@ls -la $(PS3DEV)/bin
-	$(FSELF) -n $< $@
+	$(SPRXLINKER) $<
+	$(MAKE_SELF) $< $@
 
 clean:
 	rm -f spu/spu_main.elf spu_embedded.o spe_proxy.elf spe_proxy.sprx
+
