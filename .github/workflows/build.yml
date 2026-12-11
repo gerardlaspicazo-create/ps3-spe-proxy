@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-     image: hldtux/ps3dev:latest
+      image: hldtux/ps3dev:latest
 
     steps:
       - name: Checkout repository
@@ -17,9 +17,11 @@ jobs:
 
       - name: Download BearSSL & VSH headers
         run: |
-          git clone --depth 1 https://bearssl.org/git/BearSSL bearssl
+          git clone --depth 1 https://www.bearssl.org/git/BearSSL bearssl
           git clone --depth 1 https://github.com/aldostools/webMAN-MOD.git /tmp/webman
           cp -r /tmp/webman/vsh ./vsh
+          cp -r /tmp/webman/data ./data
+
       - name: Compile SPU & PPU SPRX
         run: make
 
